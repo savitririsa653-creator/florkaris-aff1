@@ -1,0 +1,6 @@
+{
+  "name": "Florkaris Aff",
+  "description": "Multi-user affiliate video posting tracker, product radar, and performance analytics workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
