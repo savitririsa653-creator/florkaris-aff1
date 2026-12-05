@@ -1,3 +1,26 @@
+import { handleLocalRequest } from './localBackend';
+import { handleSupabaseRequest, isSupabaseConfigured } from './supabaseBackend';
+
+export type StorageBackendMode = 'server' | 'supabase' | 'local';
+
+const STATIC_FALLBACK_KEY = 'florkaris_use_local_fallback';
+
+let detectedLocalFallback = false;
+
+try {
+  if (typeof window !== 'undefined' && window.sessionStorage.getItem(STATIC_FALLBACK_KEY) === '1') {
+    detectedLocalFallback = true;
+  }
+} catch {
+  // ignore sessionStorage access errors
+}
+
+export function getStorageMode(): StorageBackendMode {
+  if (isSupabaseConfigured()) return 'supabase';
+  if (detectedLocalFallback) return 'local';
+  return 'server';
+}
+
 export class ApiError extends Error {
   status: number;
   data: Record<string, unknown>;
@@ -9,7 +32,31 @@ export class ApiError extends Error {
   }
 }
 
+function wrapLocalError(err: unknown): never {
+  if (err && typeof err === 'object' && '__localError' in err) {
+    const e = err as unknown as { message: string; status: number; data: Record<string, unknown> };
+    throw new ApiError(e.message, e.status, e.data);
+  }
+  throw err;
+}
+
 export async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
+  if (isSupabaseConfigured()) {
+    try {
+      return await handleSupabaseRequest<T>(url, options);
+    } catch (err) {
+      wrapLocalError(err);
+    }
+  }
+
+  if (detectedLocalFallback) {
+    try {
+      return await handleLocalRequest<T>(url, options);
+    } catch (err) {
+      wrapLocalError(err);
+    }
+  }
+
   const headers = new Headers(options.headers);
   headers.set('X-Requested-With', 'XMLHttpRequest');
   if (options.body && !headers.has('Content-Type')) {
@@ -22,7 +69,29 @@ export async function apiFetch<T>(url: string, options: RequestInit = {}): Promi
     credentials: 'include',
   });
 
+  const contentType = res.headers.get('content-type') || '';
   const text = await res.text();
+
+  // If deployed to static hosting (e.g. Vercel without server.ts or Supabase env vars),
+  // /api/* returns 404 NOT_FOUND or HTML fallback instead of JSON.
+  const isStaticHostMissingApi =
+    url.startsWith('/api/') &&
+    (res.status === 404 || !contentType.includes('application/json'));
+
+  if (isStaticHostMissingApi) {
+    detectedLocalFallback = true;
+    try {
+      window.sessionStorage.setItem(STATIC_FALLBACK_KEY, '1');
+    } catch {
+      // ignore
+    }
+    try {
+      return await handleLocalRequest<T>(url, options);
+    } catch (err) {
+      wrapLocalError(err);
+    }
+  }
+
   let parsed: Record<string, unknown> = {};
   if (text) {
     try {

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Bell, Check, LogOut, Plus, Smartphone, Trash2 } from 'lucide-react';
-import { apiFetch, ApiError } from '../lib/api';
+import { apiFetch, ApiError, getStorageMode } from '../lib/api';
 import type { RemindersResponse, UserProfile } from '../types';
 import { PWAInstallButton } from './PWAInstallControl';
 
@@ -41,6 +41,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [newSlot, setNewSlot] = useState('21:00');
   const [savingReminders, setSavingReminders] = useState(false);
   const [pushStatusMsg, setPushStatusMsg] = useState('');
+  const storageMode = getStorageMode();
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -160,7 +161,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <h2 className="font-display text-base font-semibold text-[#153D77]">
               Creator Profile
             </h2>
-            <p className="text-xs text-slate-500">Signed in as {user.email}</p>
+            <p className="text-xs text-slate-500">
+              Signed in as {user.email} · Storage:{' '}
+              {storageMode === 'supabase'
+                ? 'Supabase Cloud'
+                : storageMode === 'local'
+                ? 'Browser Local Storage'
+                : 'Workspace Server Database'}
+            </p>
           </div>
           <button
             type="button"
@@ -171,6 +179,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span>Sign Out</span>
           </button>
         </div>
+        {storageMode === 'local' && (
+          <p className="text-xs text-slate-600 bg-[#EBF2FF]/60 border border-blue-200 rounded-lg px-3 py-2">
+            Running in Browser Local Storage on static hosting. To sync accounts across devices on Vercel, add{' '}
+            <span className="font-mono">VITE_SUPABASE_URL</span> and{' '}
+            <span className="font-mono">VITE_SUPABASE_ANON_KEY</span> in Vercel Environment Variables and apply the SQL migrations.
+          </p>
+        )}
 
         <form onSubmit={handleSaveProfile} className="flex flex-col sm:flex-row gap-3 pt-1">
           <div className="flex-1">
